@@ -668,13 +668,13 @@
     .cta-section {
       background: var(--ink);
       color: var(--on-dark);
-      padding: 88px 20px;
+      padding: 52px 20px;
     }
     .cta__grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
-      gap: 64px;
-      align-items: start;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+      gap: clamp(32px, 5vw, 64px);
+      align-items: center;
     }
     .cta-section h2 {
       font-size: clamp(28px, 3.6vw, 44px);
@@ -687,19 +687,21 @@
       font-size: 17px;
       color: rgba(245,243,239,.78);
       max-width: 480px;
-      margin-bottom: 40px;
+      margin-bottom: 24px;
       line-height: 1.55;
     }
     .cta__or {
+      border-top: 1px solid var(--on-dark-line);
+      padding-top: 20px;
       font-size: 14px;
       color: var(--on-dark-muted);
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
     .cta__contacts {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 14px;
+      gap: 10px;
     }
     .cta__contact-item {
       display: inline-flex;
@@ -719,10 +721,11 @@
       background: var(--paper);
       color: var(--ink);
       border-radius: var(--radius-card);
-      padding: 32px 32px 40px;
+      padding: 24px 28px 28px;
     }
-    .lead__fields { border: 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
+    .lead__fields { border: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+    .lead__fields > :not(.field), .lead__fields > .field:nth-child(n+3) { grid-column: 1 / -1; }
+    .field { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
     .field label { font-size: 14px; font-weight: 500; }
     .field .req { color: var(--accent); }
     .field .opt { font-weight: 400; color: var(--muted); }
@@ -746,7 +749,7 @@
     .field textarea:focus { border-color: var(--ink); }
     .field input[aria-invalid="true"],
     .field textarea[aria-invalid="true"] { border-color: var(--accent); }
-    .field textarea { min-height: 96px; resize: vertical; }
+    .field textarea { min-height: 72px; resize: vertical; }
     .field__error { font-size: 13px; line-height: 1.4; color: var(--accent-hover); }
     /* поле-ловушка для ботов: человек его не видит и не попадает в него с клавиатуры */
     .lead__trap { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
@@ -776,7 +779,9 @@
     [hidden] { display: none !important; }
 
     @media (max-width: 900px) {
-      .cta__grid { grid-template-columns: 1fr; gap: 40px; }
+      .cta__grid { grid-template-columns: 1fr; gap: 24px; max-width: 640px; }
+      .cta__contacts { flex-direction: row; flex-wrap: wrap; gap: 10px 24px; }
+      .cta__contact-item { font-size: 16px; gap: 8px; }
     }
 
     /* ─── FOOTER ─── */
@@ -849,9 +854,12 @@
       .hero { padding: 32px 16px; }
       .hero__sub { margin-bottom: 24px; }
       .hero__stats { margin-top: 24px; }
-      .cta-section { padding: 60px 16px; }
+      .cta-section { padding: 36px 16px; }
+      .lead__fields { grid-template-columns: minmax(0, 1fr); }
+      .cta__or { padding-top: 14px; }
+      .cta__lead { margin-bottom: 16px; }
       .nav { padding: 0 16px; }
-      .lead { padding: 24px 20px 36px; }
+      .lead { padding: 20px 18px 26px; }
       .whom__grid { grid-template-columns: 1fr; }
       .day__header { padding: 16px 18px; gap: 12px; }
       .day__body { padding: 20px 18px 18px; }
@@ -1232,10 +1240,10 @@
 <section class="cta-section" id="contacts">
   <div class="container cta__grid">
     <div class="cta__text">
-      <h2>Готовы обучить вашу команду?</h2>
-      <p class="cta__lead">Оставьте заявку — ответим в течение рабочего дня и согласуем удобное время.</p>
+      <h2>Записать команду на&nbsp;курс<span class="h-dot" aria-hidden="true">.</span></h2>
+      <p class="cta__lead">Ответим в&nbsp;течение рабочего дня и&nbsp;согласуем удобное для вашей команды время трёх онлайн-занятий по&nbsp;два часа.</p>
 
-      <div class="cta__or">или свяжитесь с нами напрямую</div>
+      <div class="cta__or">Связаться напрямую</div>
 
       <div class="cta__contacts">
         <a href="tel:+78612132513" class="cta__contact-item">
@@ -1274,7 +1282,7 @@
           </div>
           <div class="field">
             <label for="lead-comment">Комментарий <span class="opt">(необязательно)</span></label>
-            <textarea id="lead-comment" name="comment" rows="3" maxlength="2000" placeholder="Количество сотрудников, удобные даты и т. д." aria-describedby="lead-comment-error"></textarea>
+            <textarea id="lead-comment" name="comment" rows="2" maxlength="2000" placeholder="Сколько человек будет учиться и в какие даты?" aria-describedby="lead-comment-error"></textarea>
             <p class="field__error" id="lead-comment-error" hidden></p>
           </div>
           <div class="lead__trap" aria-hidden="true">
