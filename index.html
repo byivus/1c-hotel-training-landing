@@ -1547,26 +1547,38 @@
       return library;
     }
 
-    async function verify(key) {
+    async function verify(key, guard) {
       status.textContent = 'Идёт проверка…';
       note.classList.add('checking');
-      var api, widget, box, timer, closed;
+      var api, widget, box, timer, closed, leave;
+      guard.challenge = false;
+      var reason = 'error';
       try {
         api = await loadCaptcha();
         box = document.createElement('div');
         document.body.appendChild(box);
         return await new Promise(function (resolve, reject) {
           function stop() { reject(new Error('captcha')); }
-          timer = setTimeout(stop, 120000);
+          leave = function () { reason = 'closed'; stop(); };
+          window.addEventListener('pagehide', leave);
+          timer = setTimeout(leave, 120000);
           widget = api.render(box, {sitekey:key, invisible:true, hideShield:true, hl:'ru',
             callback:function (token) { if (token) resolve(token); else stop(); }});
           api.subscribe(widget, 'network-error', stop);
-          api.subscribe(widget, 'challenge-hidden', function () { closed = setTimeout(stop, 1500); });
+          api.subscribe(widget, 'challenge-visible', function () { guard.challenge = true; });
+          api.subscribe(widget, 'challenge-hidden', function () { closed = setTimeout(leave, 1500); });
           api.execute(widget);
         });
       } catch (error) {
+        // Отдельное событие без контактов. Пропуск используется только один раз.
+        fetch(API + '/captcha-stop', {
+          method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin', keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({guard:guard, reason:reason})
+        }).catch(function () {});
         throw new Error('captcha');
       } finally {
+        if (leave) window.removeEventListener('pagehide', leave);
         clearTimeout(timer);
         clearTimeout(closed);
         if (widget != null) api.destroy(widget);
@@ -1621,7 +1633,7 @@
 
     async function post(body, current) {
       body.guard = { token: current.token };
-      if (current.captchaKey) body.guard.captcha = await verify(current.captchaKey);
+      if (current.captchaKey) body.guard.captcha = await verify(current.captchaKey, body.guard);
       return fetch(API + '/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
