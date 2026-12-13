@@ -867,6 +867,15 @@
       .footer__inner { flex-direction: column; }
       .footer__bottom { flex-direction: column; }
     }
+    #lead-protection:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:3px 7px; color:var(--muted, #5d5953); font-size:12px; line-height:1.45; }
+    #lead-protection svg { color:#b93818; }
+    #lead-protection a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+    #lead-protection a:hover { color:#a93616; }
+    #lead-protection span { min-width:110px; }
+    @media (prefers-reduced-motion:no-preference) {
+      #lead-protection.checking svg { animation:lead-check 1.25s ease-in-out infinite; }
+      @keyframes lead-check { 50% { transform:translateY(-1px) scale(1.08); opacity:.62; } }
+    }
   </style>
 </head>
 <body>
@@ -1291,6 +1300,11 @@
           </div>
           <button type="submit" class="btn btn-primary lead__submit">Отправить заявку</button>
           <p class="lead__note">Нажимая кнопку, вы соглашаетесь с <a href="https://point-a.ru/politics-confendiality" target="_blank" rel="noopener">политикой обработки персональных данных</a></p>
+          <div id="lead-protection" hidden>
+            <svg width="16" height="18" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 2 18 5v5c0 5-4.5 8.5-8 10-3.5-1.5-8-5-8-10V5Z"/><path d="m6.6 10.5 2.3 2.3 4.7-5"/></svg>
+            <a href="https://yandex.ru/legal/smartcaptcha_notice/" target="_blank" rel="noopener noreferrer" aria-label="Яндекс SmartCaptcha — условия обработки данных">Яндекс SmartCaptcha</a>
+            <span role="status">Защита от спама</span>
+          </div>
           <p class="lead__msg" id="lead-error" role="alert" hidden></p>
           <noscript><p class="lead__msg">Форма работает только с включённым JavaScript. Позвоните нам: <a href="tel:+78612132513">+7 (861) 213-25-13</a> или напишите на <a href="mailto:info@point-a.ru">info@point-a.ru</a></p></noscript>
         </fieldset>
@@ -1398,7 +1412,7 @@
   //    он начинает действовать через wait мс и живёт 2 часа;
   // 2) заявку шлём POST /api/send-email (JSON). Если пропуск ещё «не отлежался» — ждём остаток;
   //    если приёмник пропуск не принял (400 guard) — берём новый, ждём и повторяем один раз.
-  // Сторонних сервисов нет: данные формы уходят только на point-a.ru.
+  // Заявку получает point-a.ru. SmartCaptcha проверяет посетителя перед отправкой.
   (function () {
     'use strict';
 
@@ -1505,6 +1519,63 @@
       return new Promise(function (resolve) { setTimeout(resolve, ms); });
     }
 
+    // Ключ клиента приходит с пропуском. Для каждой отправки нужен свежий ответ SmartCaptcha.
+    var note = document.getElementById('lead-protection');
+    var status = note.querySelector('[role=status]');
+    var library;
+    function loadCaptcha() {
+      if (window.smartCaptcha) return Promise.resolve(window.smartCaptcha);
+      if (library) return library;
+      library = new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        var timer = setTimeout(failed, 12000);
+        function failed() {
+          clearTimeout(timer);
+          script.remove();
+          library = null;
+          reject(new Error('captcha'));
+        }
+        window.leadCaptchaReady = function () {
+          if (!window.smartCaptcha) return failed();
+          clearTimeout(timer);
+          resolve(window.smartCaptcha);
+        };
+        script.src = 'https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload&onload=leadCaptchaReady';
+        script.onerror = failed;
+        document.head.appendChild(script);
+      });
+      return library;
+    }
+
+    async function verify(key) {
+      status.textContent = 'Идёт проверка…';
+      note.classList.add('checking');
+      var api, widget, box, timer, closed;
+      try {
+        api = await loadCaptcha();
+        box = document.createElement('div');
+        document.body.appendChild(box);
+        return await new Promise(function (resolve, reject) {
+          function stop() { reject(new Error('captcha')); }
+          timer = setTimeout(stop, 120000);
+          widget = api.render(box, {sitekey:key, invisible:true, hideShield:true, hl:'ru',
+            callback:function (token) { if (token) resolve(token); else stop(); }});
+          api.subscribe(widget, 'network-error', stop);
+          api.subscribe(widget, 'challenge-hidden', function () { closed = setTimeout(stop, 1500); });
+          api.execute(widget);
+        });
+      } catch (error) {
+        throw new Error('captcha');
+      } finally {
+        clearTimeout(timer);
+        clearTimeout(closed);
+        if (widget != null) api.destroy(widget);
+        if (box) box.remove();
+        note.classList.remove('checking');
+        status.textContent = 'Защита от спама';
+      }
+    }
+
     // Пропуск: запрашивается заранее и хранится как обещание, чтобы не брать два сразу
     function takePass() {
       if (!pass) {
@@ -1516,7 +1587,8 @@
           .then(function (data) {
             if (!data || typeof data.token !== 'string' || !data.token) throw new Error('form-token: нет пропуска');
             var now = Date.now();
-            return { token: data.token, takenAt: now, readyAt: now + (Number(data.wait) || 3000) + PASS_SPARE };
+            note.hidden = !data.captchaKey;
+            return { token: data.token, captchaKey: data.captchaKey, takenAt: now, readyAt: now + (Number(data.wait) || 3000) + PASS_SPARE };
           });
         pass = request;
         request.catch(function () { if (pass === request) pass = null; });
@@ -1532,7 +1604,7 @@
         pass = null;                                             // пропуск одноразовый
         var readyAt = Math.max(current.readyAt, current.takenAt + (minWait || 0) + PASS_SPARE);
         var left = readyAt - Date.now();
-        return left > 0 ? wait(left).then(function () { return current.token; }) : current.token;
+        return left > 0 ? wait(left).then(function () { return current; }) : current;
       });
     }
 
@@ -1547,8 +1619,9 @@
       return data;
     }
 
-    function post(body, token) {
-      body.guard = { token: token };
+    async function post(body, current) {
+      body.guard = { token: current.token };
+      if (current.captchaKey) body.guard.captcha = await verify(current.captchaKey);
       return fetch(API + '/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1562,7 +1635,7 @@
 
     function send(body) {
       return readyToken(false).then(function (token) { return post(body, token); }).then(function (result) {
-        if (result.status === 400 && result.data.error === 'guard') {
+        if (result.status === 400 && (result.data.error === 'guard' || (result.data.error === 'captcha' && result.data.code === 'missing'))) {
           // пропуск не принят (рано, устарел, уже использован) — новый пропуск и одна повторная попытка
           return readyToken(true, Number(result.data.wait) || 0).then(function (token) { return post(body, token); });
         }
@@ -1590,11 +1663,12 @@
 
       send(body).then(function (result) {
         if (result.status === 200 && result.data.message === 'ok') return 'ok';
+        if (result.data.error === 'captcha') return 'captcha';
         if (result.status === 429) return 'rate';
         if (result.status === 400 && result.data.error === 'Bad request') return 'bad';   // данные не прошли проверку приёмника
         return 'error';
-      }, function () {
-        return 'error';
+      }, function (error) {
+        return error.message === 'captcha' ? 'captcha' : 'error';
       }).then(function (outcome) {
         sending = false;
         button.disabled = false;
@@ -1606,7 +1680,8 @@
           doneBox.focus();
           return;
         }
-        if (outcome === 'rate') showFailure('Слишком много заявок подряд — попробуйте через несколько минут.');
+        if (outcome === 'captcha') showFailure('Не удалось завершить проверку. Отправьте заявку ещё раз.');
+        else if (outcome === 'rate') showFailure('Слишком много заявок подряд — попробуйте через несколько минут.');
         else if (outcome === 'bad') showFailure('Заявка не принята: проверьте имя, телефон и электронную почту.');
         else showFailure('Не удалось отправить заявку.');
         takePass().catch(function () {});                        // пропуск для следующей попытки
